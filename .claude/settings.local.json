@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(awk 'NR==151,NR==215{print length\\($0\\), NR}' \"C:\\\\Users\\\\Oit-Student\\\\Documents\\\\PDF-editor-Austin\\\\PDF-editor-Austin.standalone \\(1\\).html\")",
+      "Bash(node -e ' *)",
+      "Read(//tmp/**)",
+      "Read(//c/Users/OIT-ST~1/AppData/Local/Temp/claude/C--Users-Oit-Student-Documents-PDF-editor-Austin/8f8d4ce8-7c58-48b7-a071-593a696fdb6d/scratchpad/**)",
+      "Bash(rm -f bundle_0.js bundle_1.js bundle_2.js template_raw.html)",
+      "Bash(start \"\" \"PDF-editor-Austin.standalone \\(1\\).html\")",
+      "PowerShell(Start-Process \"C:\\\\Users\\\\Oit-Student\\\\Documents\\\\PDF-editor-Austin\\\\PDF-editor-Austin.standalone \\(1\\).html\")",
+      "Bash(git --version)",
+      "Bash(gh --version)",
+      "Bash(gh auth *)",
+      "Bash(git -C \"C:\\\\Users\\\\Oit-Student\\\\Documents\\\\PDF-editor-Austin\" rev-parse --is-inside-work-tree)",
+      "Bash(git config *)"
+    ]
+  }
+}
