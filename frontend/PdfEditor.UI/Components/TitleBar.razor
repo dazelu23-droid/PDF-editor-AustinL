@@ -1,0 +1,18 @@
+<div class="title-bar">
+  <div class="title-bar-dots">
+    <span></span>
+    <span></span>
+    <span class="accent"></span>
+  </div>
+  <div class="title-bar-tabs">
+    <div class="title-bar-tab">
+      <span class="title-bar-tab-label">@DocTitle</span>
+      <span class="title-bar-tab-close" aria-hidden="true">&times;</span>
+    </div>
+  </div>
+  <div class="title-bar-spacer"></div>
+</div>
+
+@code {
+    [Parameter] public string DocTitle { get; set; } = "";
+}

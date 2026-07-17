@@ -1,0 +1,76 @@
+<div class="tools-rail @(Disabled ? "disabled" : "")">
+  <div class="tools-rail-search">
+    <input
+      class="tools-rail-search-input"
+      placeholder="Search tools"
+      value="@searchTerm"
+      @oninput="@(e => searchTerm = e.Value?.ToString() ?? string.Empty)" />
+  </div>
+
+  <div class="tools-rail-list">
+    @foreach (var row in Rows)
+    {
+        @if (row.Divider)
+        {
+            <div class="tools-rail-divider"></div>
+        }
+        else if (Matches(row))
+        {
+            <button
+              class="tools-rail-row @(IsActive(row) ? "active" : "")"
+              disabled="@Disabled"
+              title="@row.Label"
+              @onclick="@(() => Select(row))">
+              <span class="tools-rail-swatch" style="background:@row.Color"></span>
+              <span class="tools-rail-label">@row.Label</span>
+            </button>
+        }
+    }
+  </div>
+</div>
+
+@code {
+    [Parameter] public Tool ActiveTool { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<Tool> OnSelectTool { get; set; }
+    [Parameter] public EventCallback OnFillForm { get; set; }
+
+    private string searchTerm = string.Empty;
+
+    private sealed record RowDef(string? Label = null, string? Color = null, Tool? Tool = null, bool IsFillForm = false, bool Divider = false);
+
+    private static readonly List<RowDef> Rows = new()
+    {
+        new(Label: "Highlight", Color: "#F5C542", Tool: Tool.Highlight),
+        new(Label: "Underline", Color: "#3399FF", Tool: Tool.Underline),
+        new(Label: "Strikethrough", Color: "#E05252", Tool: Tool.Strikethrough),
+        new(Label: "Text Note", Color: "#3399FF", Tool: Tool.FreeText),
+        new(Label: "Draw", Color: "#E05252", Tool: Tool.Ink),
+        new(Label: "Comment", Color: "#F5C542", Tool: Tool.Comment),
+        new(Divider: true),
+        new(Label: "Erase", Color: "var(--color-neutral-500)", Tool: Tool.Erase),
+        new(Divider: true),
+        new(Label: "Signature", Color: "var(--color-accent)", Tool: Tool.Signature),
+        new(Label: "Fill & Sign", Color: "var(--color-accent)", IsFillForm: true),
+    };
+
+    private bool Matches(RowDef row) =>
+        string.IsNullOrWhiteSpace(searchTerm) ||
+        (row.Label is not null && row.Label.Contains(searchTerm, StringComparison.OrdinalIgnoreCase));
+
+    private bool IsActive(RowDef row) => row.Tool is not null && row.Tool == ActiveTool;
+
+    private async Task Select(RowDef row)
+    {
+        if (Disabled) return;
+
+        if (row.IsFillForm)
+        {
+            await OnFillForm.InvokeAsync();
+        }
+        else if (row.Tool is { } t)
+        {
+            await OnSelectTool.InvokeAsync(t);
+        }
+    }
+}

@@ -1,0 +1,33 @@
+<div class="sidebar">
+  <div class="sidebar-heading">Pages</div>
+  <div class="sidebar-list">
+    @for (var p = 1; p <= PageCount; p++)
+    {
+        var pageNum = p;
+        <div class="thumb @(pageNum == CurrentPage ? "active" : "")">
+          <div class="thumb-image" @onclick="() => OnSelect.InvokeAsync(pageNum)">
+            <img src="@Api.PageImageUrl(DocId, pageNum, 60, Version)" alt="Page @pageNum" draggable="false" />
+          </div>
+          <div class="thumb-actions">
+            <button class="thumb-action" title="Rotate this page" @onclick="() => OnRotatePage.InvokeAsync(pageNum)">↻</button>
+            <button class="thumb-action" title="Delete this page" disabled="@(PageCount <= 1)" @onclick="() => OnDeletePage.InvokeAsync(pageNum)">✕</button>
+          </div>
+          <div class="thumb-num">@pageNum</div>
+        </div>
+    }
+    <button class="btn thumb-insert" @onclick="() => OnInsertPage.InvokeAsync()">+ Insert page</button>
+  </div>
+</div>
+
+@code {
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Parameter] public Guid DocId { get; set; }
+    [Parameter] public int PageCount { get; set; }
+    [Parameter] public int CurrentPage { get; set; }
+    [Parameter] public EventCallback<int> OnSelect { get; set; }
+    [Parameter] public int Version { get; set; }
+    [Parameter] public EventCallback<int> OnRotatePage { get; set; }
+    [Parameter] public EventCallback<int> OnDeletePage { get; set; }
+    [Parameter] public EventCallback OnInsertPage { get; set; }
+}

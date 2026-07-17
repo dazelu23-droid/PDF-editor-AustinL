@@ -1,0 +1,62 @@
+<div class="toolbar">
+  <button class="btn" @onclick="OnUploadClick">Open PDF…</button>
+
+  <div class="toolbar-divider"></div>
+
+  <button class="btn btn-icon" disabled="@(!HasDocument || Page <= 1)" @onclick="() => OnPageChange.InvokeAsync(Page - 1)">‹</button>
+  <div class="toolbar-page">
+    <input
+      class="input"
+      style="width: 44px; text-align: center"
+      value="@(HasDocument ? Page.ToString() : "")"
+      disabled="@(!HasDocument)"
+      @oninput="HandlePageInput" />
+    <span class="text-muted">of @(HasDocument ? TotalPages.ToString() : "–")</span>
+  </div>
+  <button class="btn btn-icon" disabled="@(!HasDocument || Page >= TotalPages)" @onclick="() => OnPageChange.InvokeAsync(Page + 1)">›</button>
+
+  <div class="toolbar-divider"></div>
+
+  <button class="btn btn-icon" disabled="@(!HasDocument)" @onclick="OnZoomOut">−</button>
+  <div class="toolbar-zoom">@(Math.Round(Zoom * 100))%</div>
+  <button class="btn btn-icon" disabled="@(!HasDocument)" @onclick="OnZoomIn">+</button>
+  <button class="btn" disabled="@(!HasDocument)" @onclick="OnFit">Fit</button>
+
+  <div class="toolbar-divider"></div>
+
+  <button class="btn btn-icon" disabled="@(!HasDocument)" @onclick="OnRotate" title="Rotate page">↻</button>
+
+  <div class="toolbar-divider"></div>
+
+  <button class="btn btn-icon" disabled="@(!CanUndo)" @onclick="OnUndo" title="Revert last change">↶</button>
+  <button class="btn btn-icon" disabled="@(!CanRedo)" @onclick="OnRedo" title="Restore reverted change">↷</button>
+
+  <div class="toolbar-spacer"></div>
+
+  <button class="btn btn-primary" disabled="@(!HasDocument)" @onclick="OnDownload">Download PDF</button>
+</div>
+
+@code {
+    [Parameter] public int Page { get; set; }
+    [Parameter] public int TotalPages { get; set; }
+    [Parameter] public double Zoom { get; set; }
+    [Parameter] public bool HasDocument { get; set; }
+    [Parameter] public EventCallback<int> OnPageChange { get; set; }
+    [Parameter] public EventCallback OnZoomIn { get; set; }
+    [Parameter] public EventCallback OnZoomOut { get; set; }
+    [Parameter] public EventCallback OnFit { get; set; }
+    [Parameter] public EventCallback OnRotate { get; set; }
+    [Parameter] public EventCallback OnUploadClick { get; set; }
+    [Parameter] public EventCallback OnDownload { get; set; }
+    [Parameter] public bool CanUndo { get; set; }
+    [Parameter] public bool CanRedo { get; set; }
+    [Parameter] public EventCallback OnUndo { get; set; }
+    [Parameter] public EventCallback OnRedo { get; set; }
+
+    private Task HandlePageInput(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var v))
+            return OnPageChange.InvokeAsync(v);
+        return Task.CompletedTask;
+    }
+}

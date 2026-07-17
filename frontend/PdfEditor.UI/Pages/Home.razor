@@ -1,0 +1,244 @@
+<div class="app-shell">
+  <InputFile id="pdf-file-input" accept="application/pdf" style="display: none" OnChange="HandleFileSelected" />
+
+  <TitleBar DocTitle="@(doc?.FileName ?? "No document")" />
+
+  <MenuBar
+    ActiveTool="tool"
+    Disabled="doc is null"
+    OnOpen="TriggerFileDialog"
+    OnDownload="Download"
+    OnSelectTool="@(t => tool = t)"
+    OnFillForm="@(() => showFormPanel = true)"
+    OnZoomIn="ZoomIn"
+    OnZoomOut="ZoomOut"
+    OnFit="@(() => zoom = 1)"
+    OnRotate="RotateCurrentPage"
+    CanUndo="canUndo"
+    CanRedo="canRedo"
+    OnUndo="Undo"
+    OnRedo="Redo" />
+
+  <Toolbar
+    Page="page"
+    TotalPages="doc?.PageCount ?? 0"
+    Zoom="zoom"
+    HasDocument="doc is not null"
+    OnPageChange="@(p => page = ClampPage(p))"
+    OnZoomIn="ZoomIn"
+    OnZoomOut="ZoomOut"
+    OnFit="@(() => zoom = 1)"
+    OnRotate="RotateCurrentPage"
+    OnUploadClick="TriggerFileDialog"
+    OnDownload="Download"
+    CanUndo="canUndo"
+    CanRedo="canRedo"
+    OnUndo="Undo"
+    OnRedo="Redo" />
+
+  <div class="app-body">
+    @if (doc is not null)
+    {
+        <Sidebar
+          DocId="doc.Id"
+          PageCount="doc.PageCount"
+          CurrentPage="page"
+          OnSelect="@(p => page = p)"
+          Version="version"
+          OnRotatePage="RotatePage"
+          OnDeletePage="DeletePage"
+          OnInsertPage="InsertPage" />
+    }
+
+    <div class="viewer-area">
+      @if (doc is null)
+      {
+          <div class="empty-state">
+            <p>Open a PDF to get started.</p>
+            <button class="btn btn-primary" @onclick="TriggerFileDialog">Open PDF…</button>
+            @if (error is not null)
+            {
+                <p class="error-text">@error</p>
+            }
+          </div>
+      }
+      else
+      {
+          <Viewer
+            DocId="doc.Id"
+            Page="page"
+            Zoom="zoom"
+            ActiveTool="tool"
+            Version="version"
+            OnChanged="BumpVersion"
+            OnPlaceSignature="@(p => signaturePlacement = p)" />
+      }
+    </div>
+
+    <ToolsRail
+      ActiveTool="tool"
+      Disabled="doc is null"
+      OnSelectTool="@(t => tool = t)"
+      OnFillForm="@(() => showFormPanel = true)" />
+  </div>
+
+  <div class="status-bar">
+    <span>@(doc is not null ? $"Page {page} of {doc.PageCount}" : "No document")</span>
+    <span>@(Math.Round(zoom * 100))%</span>
+    <span>@(tool == Tool.Select ? "Ready" : $"Active: {tool.ToDisplayString()}")</span>
+    <div class="status-spacer"></div>
+    <span>@(doc?.FileName ?? "")</span>
+  </div>
+
+  @if (signaturePlacement is not null)
+  {
+      <SignaturePad OnConfirm="ConfirmSignature" OnCancel="@(() => signaturePlacement = null)" />
+  }
+
+  @if (showFormPanel && doc is not null)
+  {
+      <FormPanel DocId="doc.Id" OnClose="@(() => showFormPanel = false)" OnFilled="BumpVersion" />
+  }
+</div>
+
+@code {
+    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private DocumentSummary? doc;
+    private int page = 1;
+    private double zoom = 1;
+    private Tool tool = Tool.Select;
+    private int version;
+    private bool showFormPanel;
+    private NormPoint? signaturePlacement;
+    private string? error;
+    private bool canUndo;
+    private bool canRedo;
+
+    private async Task BumpVersion()
+    {
+        version++;
+        await RefreshHistoryStateAsync();
+    }
+
+    private async Task RefreshHistoryStateAsync()
+    {
+        if (doc is null)
+        {
+            canUndo = false;
+            canRedo = false;
+            return;
+        }
+        var state = await Api.GetHistoryStateAsync(doc.Id);
+        canUndo = state.CanUndo;
+        canRedo = state.CanRedo;
+    }
+
+    private async Task Undo()
+    {
+        if (doc is null) return;
+        var state = await Api.UndoAsync(doc.Id);
+        if (state is null) return;
+        canUndo = state.CanUndo;
+        canRedo = state.CanRedo;
+        version++;
+    }
+
+    private async Task Redo()
+    {
+        if (doc is null) return;
+        var state = await Api.RedoAsync(doc.Id);
+        if (state is null) return;
+        canUndo = state.CanUndo;
+        canRedo = state.CanRedo;
+        version++;
+    }
+
+    private Task TriggerFileDialog() => JS.InvokeVoidAsync("pdfEditorInterop.clickById", "pdf-file-input").AsTask();
+
+    private async Task HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        error = null;
+        try
+        {
+            var file = e.File;
+            await using var stream = file.OpenReadStream(maxAllowedSize: 200_000_000);
+            doc = await Api.UploadDocumentAsync(stream, file.Name, file.ContentType);
+            page = 1;
+            zoom = 1;
+            tool = Tool.Select;
+            await BumpVersion();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            // Allow re-selecting the same file consecutively, like clearing input.value in the browser.
+            await JS.InvokeVoidAsync("pdfEditorInterop.resetInputValue", "pdf-file-input");
+        }
+    }
+
+    private int ClampPage(int p)
+    {
+        if (doc is null) return 1;
+        return Math.Max(1, Math.Min(doc.PageCount, p));
+    }
+
+    private void ZoomIn() => zoom = Math.Min(3, Math.Round(zoom + 0.15, 2));
+
+    private void ZoomOut() => zoom = Math.Max(0.4, Math.Round(zoom - 0.15, 2));
+
+    // Persisted rotation (saved into the PDF itself), replacing the old
+    // view-only CSS rotation that reset on reload.
+    private Task RotateCurrentPage() => RotatePage(page);
+
+    private async Task RotatePage(int p)
+    {
+        if (doc is null) return;
+        await Api.RotatePageAsync(doc.Id, p);
+        await BumpVersion();
+    }
+
+    private async Task DeletePage(int p)
+    {
+        if (doc is null) return;
+        var ok = await Api.DeletePageAsync(doc.Id, p);
+        if (!ok) return; // backend refused: it was the only remaining page
+        doc = await Api.GetDocumentAsync(doc.Id);
+        page = ClampPage(page > p ? page - 1 : page);
+        await BumpVersion();
+    }
+
+    private async Task InsertPage()
+    {
+        if (doc is null) return;
+        await Api.InsertBlankPageAsync(doc.Id, doc.PageCount);
+        doc = await Api.GetDocumentAsync(doc.Id);
+        page = doc.PageCount;
+        await BumpVersion();
+    }
+
+    private Task Download()
+    {
+        if (doc is null) return Task.CompletedTask;
+        return JS.InvokeVoidAsync("open", Api.DownloadUrl(doc.Id), "_blank").AsTask();
+    }
+
+    private async Task ConfirmSignature(string pngDataUrl)
+    {
+        if (doc is null || signaturePlacement is null) return;
+        await Api.StampSignatureAsync(doc.Id, new SignatureRequest(
+            page,
+            signaturePlacement.X,
+            signaturePlacement.Y - 0.03,
+            0.18,
+            0.06,
+            pngDataUrl));
+        signaturePlacement = null;
+        tool = Tool.Select;
+        await BumpVersion();
+    }
+}

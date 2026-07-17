@@ -1,0 +1,64 @@
+@implements IAsyncDisposable
+
+<div class="dialog-backdrop">
+  <div class="dialog">
+    <div class="dialog-title">Draw your signature</div>
+    <canvas @ref="canvasRef" width="400" height="140" class="signature-canvas"></canvas>
+    <div class="dialog-actions">
+      <button class="btn" @onclick="Clear">Clear</button>
+      <button class="btn" @onclick="OnCancel">Cancel</button>
+      <button class="btn btn-primary" disabled="@(!hasStroke)" @onclick="Confirm">Place signature</button>
+    </div>
+  </div>
+</div>
+
+@code {
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    [Parameter] public EventCallback<string> OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private ElementReference canvasRef;
+    private DotNetObjectReference<SignaturePad>? dotNetRef;
+    private bool hasStroke;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        dotNetRef = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("pdfEditorInterop.initSignaturePad", canvasRef, dotNetRef);
+    }
+
+    [JSInvokable]
+    public void OnStroke()
+    {
+        hasStroke = true;
+        StateHasChanged();
+    }
+
+    private async Task Clear()
+    {
+        await JS.InvokeVoidAsync("pdfEditorInterop.clearSignaturePad", canvasRef);
+        hasStroke = false;
+    }
+
+    private async Task Confirm()
+    {
+        var dataUrl = await JS.InvokeAsync<string>("pdfEditorInterop.getSignatureDataUrl", canvasRef);
+        await OnConfirm.InvokeAsync(dataUrl);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (dotNetRef is null) return;
+        try
+        {
+            await JS.InvokeVoidAsync("pdfEditorInterop.disposeSignaturePad", canvasRef);
+        }
+        catch (JSDisconnectedException)
+        {
+            // Circuit already torn down; nothing left to clean up on the JS side.
+        }
+        dotNetRef.Dispose();
+    }
+}

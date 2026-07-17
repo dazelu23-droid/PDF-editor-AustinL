@@ -1,0 +1,66 @@
+<div class="dialog-backdrop">
+  <div class="dialog">
+    <div class="dialog-title">Fill &amp; sign form</div>
+
+    @if (fields is null)
+    {
+        <div class="dialog-body">Loading form fields…</div>
+    }
+    else if (fields.Count == 0)
+    {
+        <div class="dialog-body">This PDF has no fillable form fields.</div>
+    }
+    else
+    {
+        <div class="form-fields">
+          @foreach (var f in fields)
+          {
+              <div class="field">
+                <label>@f.Name <span class="text-muted">(@f.Type)</span></label>
+                <input class="input" value="@values[f.Name]" @oninput="@(e => values[f.Name] = e.Value?.ToString() ?? string.Empty)" />
+              </div>
+          }
+        </div>
+    }
+
+    <div class="dialog-actions">
+      <button class="btn" @onclick="OnClose">Cancel</button>
+      <button class="btn btn-primary" disabled="@(saving || fields is null || fields.Count == 0)" @onclick="Save">
+        @(saving ? "Saving…" : "Save")
+      </button>
+    </div>
+  </div>
+</div>
+
+@code {
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Parameter] public Guid DocId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnFilled { get; set; }
+
+    private List<FormFieldDto>? fields;
+    private Dictionary<string, string> values = new();
+    private bool saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        fields = await Api.GetFormFieldsAsync(DocId);
+        values = fields.ToDictionary(f => f.Name, f => f.Value ?? "");
+    }
+
+    private async Task Save()
+    {
+        saving = true;
+        try
+        {
+            await Api.FillFormFieldsAsync(DocId, values);
+            await OnFilled.InvokeAsync();
+            await OnClose.InvokeAsync();
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+}

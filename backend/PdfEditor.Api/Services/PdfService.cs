@@ -67,7 +67,9 @@ public class PdfService
 
             PdfAnnotation annot = req.Type switch
             {
-                "highlight" => BuildHighlight(rect, color),
+                "highlight" => BuildTextMarkup(rect, color, PdfName.Highlight),
+                "underline" => BuildTextMarkup(rect, color, PdfName.Underline),
+                "strikethrough" => BuildTextMarkup(rect, color, PdfName.StrikeOut),
                 "freetext" => BuildFreeText(pdfDoc, rect, req.Text ?? "", color),
                 "ink" => BuildInk(pdfDoc, rect, pageSize, req.Strokes, color),
                 "comment" => BuildComment(rect, req.Text ?? "", color),
@@ -368,6 +370,42 @@ public class PdfService
         });
     }
 
+    // ---------- page management ----------
+
+    public void DeletePage(Guid id, int page)
+    {
+        Mutate(id, pdfDoc =>
+        {
+            if (pdfDoc.GetNumberOfPages() <= 1)
+            {
+                throw new InvalidOperationException("Cannot delete the only page in the document.");
+            }
+            pdfDoc.RemovePage(page);
+        });
+    }
+
+    // Inserts a blank page sized like the page it's adjacent to, immediately
+    // after afterPage (afterPage 0 inserts at the very start).
+    public void InsertBlankPage(Guid id, int afterPage)
+    {
+        Mutate(id, pdfDoc =>
+        {
+            var pageCount = pdfDoc.GetNumberOfPages();
+            var clampedAfter = Math.Max(0, Math.Min(pageCount, afterPage));
+            var referenceSize = pdfDoc.GetPage(clampedAfter == 0 ? 1 : clampedAfter).GetPageSize();
+            pdfDoc.AddNewPage(clampedAfter + 1, new PageSize(referenceSize));
+        });
+    }
+
+    public void RotatePage(Guid id, int page)
+    {
+        Mutate(id, pdfDoc =>
+        {
+            var pdfPage = pdfDoc.GetPage(page);
+            pdfPage.SetRotation((pdfPage.GetRotation() + 90) % 360);
+        });
+    }
+
     // ---------- download ----------
 
     public byte[] GetWorkingPdfBytes(Guid id) => File.ReadAllBytes(_store.WorkingPath(id));
@@ -386,6 +424,27 @@ public class PdfService
         }
         File.Delete(workingPath);
         File.Move(tempPath, workingPath);
+        _store.PushSnapshot(id, File.ReadAllBytes(workingPath));
+    }
+
+    // ---------- undo / redo ----------
+
+    public HistoryStateDto GetHistoryState(Guid id) => new(_store.CanUndo(id), _store.CanRedo(id));
+
+    public HistoryStateDto? Undo(Guid id)
+    {
+        var bytes = _store.Undo(id);
+        if (bytes == null) return null;
+        File.WriteAllBytes(_store.WorkingPath(id), bytes);
+        return GetHistoryState(id);
+    }
+
+    public HistoryStateDto? Redo(Guid id)
+    {
+        var bytes = _store.Redo(id);
+        if (bytes == null) return null;
+        File.WriteAllBytes(_store.WorkingPath(id), bytes);
+        return GetHistoryState(id);
     }
 
     private static Rectangle ToPdfRect(Rectangle pageSize, double x, double y, double w, double h)
@@ -434,13 +493,15 @@ public class PdfService
     private static string? SubtypeToType(PdfName subtype)
     {
         if (subtype.Equals(PdfName.Highlight)) return "highlight";
+        if (subtype.Equals(PdfName.Underline)) return "underline";
+        if (subtype.Equals(PdfName.StrikeOut)) return "strikethrough";
         if (subtype.Equals(PdfName.FreeText)) return "freetext";
         if (subtype.Equals(PdfName.Ink)) return "ink";
         if (subtype.Equals(PdfName.Text)) return "comment";
         return null;
     }
 
-    private static PdfTextMarkupAnnotation BuildHighlight(Rectangle rect, Color color)
+    private static PdfTextMarkupAnnotation BuildTextMarkup(Rectangle rect, Color color, PdfName subtype)
     {
         var quad = new float[]
         {
@@ -449,7 +510,7 @@ public class PdfService
             rect.GetLeft(), rect.GetBottom(),
             rect.GetRight(), rect.GetBottom(),
         };
-        var annot = new PdfTextMarkupAnnotation(rect, PdfName.Highlight, quad);
+        var annot = new PdfTextMarkupAnnotation(rect, subtype, quad);
         annot.SetColor(color);
         return annot;
     }

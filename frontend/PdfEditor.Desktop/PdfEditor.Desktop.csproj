@@ -1,0 +1,40 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="8.0.100" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PdfEditor.UI\PdfEditor.UI.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="wwwroot\**" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+
+    <!-- BlazorWebView (plain Microsoft.NET.Sdk + UseWPF) doesn't get the automatic
+         _content/{library}/... static asset composition that Web/Razor SDK projects
+         get, so pull the shared UI library's wwwroot in directly instead. -->
+    <Content Include="..\PdfEditor.UI\wwwroot\**\*.*" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true">
+      <Link>wwwroot\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Content>
+
+    <!-- Same story for CSS isolation (Toolbar.razor.css etc.): the Razor SDK bundles these
+         into PdfEditor.UI's obj/scopedcss output at build time, but nothing composes that
+         into this project's wwwroot automatically. Pull the compiled bundle in directly;
+         ProjectReference already guarantees PdfEditor.UI builds first. -->
+    <Content Include="..\PdfEditor.UI\obj\$(Configuration)\net8.0\scopedcss\bundle\PdfEditor.UI.styles.css"
+             CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true"
+             Condition="Exists('..\PdfEditor.UI\obj\$(Configuration)\net8.0\scopedcss\bundle\PdfEditor.UI.styles.css')">
+      <Link>wwwroot\css\isolated.css</Link>
+    </Content>
+  </ItemGroup>
+
+</Project>

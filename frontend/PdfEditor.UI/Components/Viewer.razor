@@ -1,0 +1,411 @@
+<div class="viewer">
+  <div
+    class="viewer-page"
+    @ref="containerRef"
+    style="transform: scale(@(Zoom.ToString(System.Globalization.CultureInfo.InvariantCulture))); cursor: @Cursor"
+    @onpointerdown="HandlePointerDown"
+    @onpointermove="HandlePointerMove"
+    @onpointerup="HandlePointerUp">
+
+    <img src="@Api.PageImageUrl(DocId, Page, 144, Version)" alt="Page @Page" draggable="false" />
+
+    @if (ActiveTool == Tool.Text)
+    {
+        @foreach (var b in textBlocks)
+        {
+            <div
+              class="text-hit @(selectedIds.Contains(b.Id) ? "selected" : "")"
+              title="@b.Text"
+              style="left: @(Pct(b.X)); top: @(Pct(b.Y)); width: @(Pct(b.Width)); height: @(Pct(b.Height));">
+            </div>
+        }
+    }
+
+    @if (ActiveTool == Tool.Erase)
+    {
+        @foreach (var a in annotations)
+        {
+            <div
+              class="text-hit erase-hit"
+              title="@($"Remove this {a.Type}")"
+              style="left: @(Pct(a.X)); top: @(Pct(a.Y)); width: @(Pct(a.Width)); height: @(Pct(a.Height));">
+            </div>
+        }
+    }
+
+    @if (dragRect is { } dr && (draggingKind == DragKind.Rect || draggingKind == DragKind.Text))
+    {
+        <div
+          class="drag-preview @(draggingKind == DragKind.Text ? "text-select" : "rect-tool")"
+          style="left: @(Pct(Math.Min(dr.X0, dr.X1))); top: @(Pct(Math.Min(dr.Y0, dr.Y1))); width: @(Pct(Math.Abs(dr.X1 - dr.X0))); height: @(Pct(Math.Abs(dr.Y1 - dr.Y0))); @(draggingKind == DragKind.Rect && draggingTool is { } dt ? RectPreviewStyle(dt) : "")">
+        </div>
+    }
+
+    @if (inkPreview.Count > 1)
+    {
+        <svg class="ink-preview" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <polyline
+            points="@string.Join(" ", inkPreview.Select(p => $"{(p.X * 100).ToString(System.Globalization.CultureInfo.InvariantCulture)},{(p.Y * 100).ToString(System.Globalization.CultureInfo.InvariantCulture)}"))"
+            fill="none"
+            stroke="@InkColor"
+            stroke-width="0.4"
+            vector-effect="non-scaling-stroke"
+            stroke-linecap="round"
+            stroke-linejoin="round" />
+        </svg>
+    }
+  </div>
+
+  @if (editing is not null)
+  {
+      <TextEditDialog
+        LineCount="editing.Blocks.Count"
+        InitialText="@editing.Text"
+        OnConfirm="SaveEdit"
+        OnCancel="@(() => editing = null)" />
+  }
+</div>
+
+@code {
+    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    [Parameter] public Guid DocId { get; set; }
+    [Parameter] public int Page { get; set; }
+    [Parameter] public double Zoom { get; set; }
+    [Parameter] public Tool ActiveTool { get; set; }
+    [Parameter] public int Version { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback<NormPoint> OnPlaceSignature { get; set; }
+
+    private const string HighlightColor = "#F5C542";
+    private const string UnderlineColor = "#3399FF";
+    private const string StrikethroughColor = "#E05252";
+    private const string InkColor = "#E05252";
+    private const string FreeTextColor = "#3399FF";
+
+    // Drag distance (normalized fraction of page) below which a press counts as a click.
+    private const double ClickThreshold = 0.01;
+
+    private enum DragKind { Rect, Ink, Text }
+
+    // Tools that work by dragging a rectangle over text and posting one of
+    // iText's text-markup annotation subtypes (highlight/underline/strikethrough).
+    private static readonly HashSet<Tool> RectTools = [Tool.Highlight, Tool.Underline, Tool.Strikethrough];
+
+    private static (string Type, string Color) RectToolInfo(Tool tool) => tool switch
+    {
+        Tool.Highlight => ("highlight", HighlightColor),
+        Tool.Underline => ("underline", UnderlineColor),
+        Tool.Strikethrough => ("strikethrough", StrikethroughColor),
+        _ => throw new ArgumentOutOfRangeException(nameof(tool), tool, "Not a rect-drag tool"),
+    };
+
+    private static string RectPreviewStyle(Tool tool)
+    {
+        var (_, color) = RectToolInfo(tool);
+        return $"background: color-mix(in srgb, {color} 45%, transparent); border: 1px solid {color};";
+    }
+
+    private sealed record DragRect(double X0, double Y0, double X1, double Y1);
+    private sealed record Editing(List<TextBlockDto> Blocks, string Text);
+
+    private ElementReference containerRef;
+    private JsRect? rect;
+
+    private DragRect? dragRect;
+    private DragKind? draggingKind;
+    private Tool? draggingTool;
+    private List<NormPoint> inkPoints = [];
+    private List<NormPoint> inkPreview = [];
+    private NormPoint? textStart;
+
+    private List<TextBlockDto> textBlocks = [];
+    private HashSet<string> selectedIds = [];
+    private List<AnnotationDto> annotations = [];
+    private Editing? editing;
+
+    private Guid lastDocId;
+    private int lastPage;
+    private Tool lastTool;
+    private int lastVersion;
+    private bool initialized;
+    private int fetchGen;
+
+    private string Cursor => ActiveTool == Tool.Select ? "default" : "crosshair";
+
+    private static string Pct(double fraction) => $"{(fraction * 100).ToString(System.Globalization.CultureInfo.InvariantCulture)}%";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var changed = !initialized || lastDocId != DocId || lastPage != Page || lastTool != ActiveTool || lastVersion != Version;
+        lastDocId = DocId;
+        lastPage = Page;
+        lastTool = ActiveTool;
+        lastVersion = Version;
+        initialized = true;
+        if (!changed) return;
+
+        if (ActiveTool == Tool.Text)
+        {
+            var gen = ++fetchGen;
+            var blocks = await Api.GetTextBlocksAsync(DocId, Page);
+            if (gen != fetchGen) return; // a newer request superseded this one
+            textBlocks = blocks;
+            selectedIds = [];
+            annotations = [];
+            return;
+        }
+
+        if (ActiveTool == Tool.Erase)
+        {
+            var gen = ++fetchGen;
+            var list = await Api.ListAnnotationsAsync(DocId, Page);
+            if (gen != fetchGen) return;
+            annotations = list;
+            textBlocks = [];
+            selectedIds = [];
+            return;
+        }
+
+        textBlocks = [];
+        selectedIds = [];
+        annotations = [];
+    }
+
+    private async Task<NormPoint> RefreshedPoint(PointerEventArgs e)
+    {
+        rect = await JS.InvokeAsync<JsRect>("pdfEditorInterop.getBoundingRect", containerRef);
+        return ClampPoint(e.ClientX, e.ClientY);
+    }
+
+    private NormPoint ClampPoint(double clientX, double clientY)
+    {
+        var r = rect!;
+        var x = (clientX - r.Left) / r.Width;
+        var y = (clientY - r.Top) / r.Height;
+        return new NormPoint(Math.Clamp(x, 0, 1), Math.Clamp(y, 0, 1));
+    }
+
+    private async Task HandlePointerDown(PointerEventArgs e)
+    {
+        if (ActiveTool == Tool.Select) return;
+        var p = await RefreshedPoint(e);
+
+        if (ActiveTool == Tool.Text)
+        {
+            await JS.InvokeVoidAsync("pdfEditorInterop.setPointerCapture", containerRef, e.PointerId);
+            draggingKind = DragKind.Text;
+            textStart = p;
+            dragRect = new DragRect(p.X, p.Y, p.X, p.Y);
+            return;
+        }
+
+        if (RectTools.Contains(ActiveTool) || ActiveTool == Tool.Ink)
+        {
+            await JS.InvokeVoidAsync("pdfEditorInterop.setPointerCapture", containerRef, e.PointerId);
+            if (ActiveTool == Tool.Ink)
+            {
+                draggingKind = DragKind.Ink;
+                inkPoints = [p];
+                inkPreview = [p];
+            }
+            else
+            {
+                draggingKind = DragKind.Rect;
+                draggingTool = ActiveTool;
+                dragRect = new DragRect(p.X, p.Y, p.X, p.Y);
+            }
+            return;
+        }
+
+        if (ActiveTool == Tool.FreeText)
+        {
+            var text = await JS.InvokeAsync<string?>("prompt", "Text note:");
+            if (!string.IsNullOrEmpty(text))
+            {
+                await Api.AddAnnotationAsync(DocId, new AddAnnotationRequest(Page, "freetext", p.X, p.Y, 0.28, 0.1, text, FreeTextColor));
+                await OnChanged.InvokeAsync();
+            }
+            return;
+        }
+
+        if (ActiveTool == Tool.Comment)
+        {
+            var text = await JS.InvokeAsync<string?>("prompt", "Comment:");
+            if (!string.IsNullOrEmpty(text))
+            {
+                await Api.AddAnnotationAsync(DocId, new AddAnnotationRequest(Page, "comment", p.X, p.Y, 0.04, 0.04, text));
+                await OnChanged.InvokeAsync();
+            }
+            return;
+        }
+
+        if (ActiveTool == Tool.Erase)
+        {
+            var hit = annotations.FirstOrDefault(a => AnnotationContains(a, p));
+            if (hit is not null)
+            {
+                await Api.DeleteAnnotationAsync(DocId, hit.Id);
+                await OnChanged.InvokeAsync();
+            }
+            return;
+        }
+
+        if (ActiveTool == Tool.Signature)
+        {
+            await OnPlaceSignature.InvokeAsync(p);
+        }
+    }
+
+    private void HandlePointerMove(PointerEventArgs e)
+    {
+        if (draggingKind is null || rect is null) return;
+        var p = ClampPoint(e.ClientX, e.ClientY);
+
+        if (draggingKind is DragKind.Rect or DragKind.Text)
+        {
+            if (dragRect is { } r) dragRect = r with { X1 = p.X, Y1 = p.Y };
+        }
+        else if (draggingKind == DragKind.Ink)
+        {
+            inkPoints.Add(p);
+            inkPreview = [.. inkPoints];
+        }
+    }
+
+    private async Task HandlePointerUp()
+    {
+        var kind = draggingKind;
+        draggingKind = null;
+
+        if (kind == DragKind.Text)
+        {
+            var start = textStart;
+            textStart = null;
+            var r = dragRect;
+            dragRect = null;
+            if (start is not null && r is not null)
+            {
+                var dx = Math.Abs(r.X1 - r.X0);
+                var dy = Math.Abs(r.Y1 - r.Y0);
+                if (dx < ClickThreshold && dy < ClickThreshold)
+                {
+                    // Click: edit the line under the cursor.
+                    var hit = textBlocks.FirstOrDefault(b => BlockContains(b, start));
+                    if (hit is not null) OpenSingleEdit(hit);
+                }
+                else
+                {
+                    // Drag: select every line intersecting the window.
+                    var hits = textBlocks.Where(b => RectsIntersect(b, r)).ToList();
+                    if (hits.Count > 0)
+                    {
+                        selectedIds = [.. hits.Select(h => h.Id)];
+                        OpenRegionEdit(hits);
+                    }
+                    else
+                    {
+                        selectedIds = [];
+                    }
+                }
+            }
+            return;
+        }
+
+        if (kind == DragKind.Rect && dragRect is { } rr)
+        {
+            var x = Math.Min(rr.X0, rr.X1);
+            var y = Math.Min(rr.Y0, rr.Y1);
+            var width = Math.Abs(rr.X1 - rr.X0);
+            var height = Math.Abs(rr.Y1 - rr.Y0);
+            dragRect = null;
+            var tool = draggingTool;
+            draggingTool = null;
+            if (width > 0.01 && height > 0.005 && tool is { } t)
+            {
+                var (type, color) = RectToolInfo(t);
+                await Api.AddAnnotationAsync(DocId, new AddAnnotationRequest(Page, type, x, y, width, height, Color: color));
+                await OnChanged.InvokeAsync();
+            }
+            return;
+        }
+
+        if (kind == DragKind.Ink)
+        {
+            var pts = inkPoints;
+            inkPoints = [];
+            inkPreview = [];
+            if (pts.Count >= 2)
+            {
+                var xs = pts.Select(pt => pt.X).ToList();
+                var ys = pts.Select(pt => pt.Y).ToList();
+                var x = xs.Min();
+                var y = ys.Min();
+                var width = xs.Max() - x;
+                var height = ys.Max() - y;
+                if (width == 0) width = 0.001;
+                if (height == 0) height = 0.001;
+                var strokes = new List<List<double>> { pts.SelectMany(pt => new[] { pt.X, pt.Y }).ToList() };
+                await Api.AddAnnotationAsync(DocId, new AddAnnotationRequest(Page, "ink", x, y, width, height, Color: InkColor, Strokes: strokes));
+                await OnChanged.InvokeAsync();
+            }
+        }
+    }
+
+    private void OpenSingleEdit(TextBlockDto block) => editing = new Editing([block], block.Text);
+
+    private void OpenRegionEdit(List<TextBlockDto> blocks)
+    {
+        if (blocks.Count == 0) return;
+        if (blocks.Count == 1)
+        {
+            editing = new Editing(blocks, blocks[0].Text);
+            return;
+        }
+        // Preserve line order top-to-bottom.
+        var sorted = blocks.OrderBy(b => b.Y).ToList();
+        editing = new Editing(sorted, string.Join("\n", sorted.Select(b => b.Text)));
+    }
+
+    private async Task SaveEdit(string text)
+    {
+        if (editing is null) return;
+        var blocks = editing.Blocks;
+        var target = blocks.Count == 1 ? new NormRect(blocks[0].X, blocks[0].Y, blocks[0].Width, blocks[0].Height) : BoundsOf(blocks);
+        await Api.EditTextRegionAsync(
+            DocId,
+            Page,
+            blocks.Select(b => new NormRect(b.X, b.Y, b.Width, b.Height)).ToList(),
+            target,
+            text);
+        editing = null;
+        await OnChanged.InvokeAsync();
+    }
+
+    private static bool RectsIntersect(TextBlockDto a, DragRect r)
+    {
+        var ax1 = a.X + a.Width;
+        var ay1 = a.Y + a.Height;
+        var rx0 = Math.Min(r.X0, r.X1);
+        var ry0 = Math.Min(r.Y0, r.Y1);
+        var rx1 = Math.Max(r.X0, r.X1);
+        var ry1 = Math.Max(r.Y0, r.Y1);
+        return a.X < rx1 && ax1 > rx0 && a.Y < ry1 && ay1 > ry0;
+    }
+
+    private static bool BlockContains(TextBlockDto block, NormPoint p) =>
+        p.X >= block.X && p.X <= block.X + block.Width && p.Y >= block.Y && p.Y <= block.Y + block.Height;
+
+    private static bool AnnotationContains(AnnotationDto a, NormPoint p) =>
+        p.X >= a.X && p.X <= a.X + a.Width && p.Y >= a.Y && p.Y <= a.Y + a.Height;
+
+    private static NormRect BoundsOf(List<TextBlockDto> blocks)
+    {
+        var minX = blocks.Min(b => b.X);
+        var minY = blocks.Min(b => b.Y);
+        var maxX = blocks.Max(b => b.X + b.Width);
+        var maxY = blocks.Max(b => b.Y + b.Height);
+        return new NormRect(minX, minY, maxX - minX, maxY - minY);
+    }
+}

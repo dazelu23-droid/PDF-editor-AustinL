@@ -6,7 +6,7 @@ public record DocumentSummary(Guid Id, string FileName, int PageCount, DateTimeO
 // (matches how the frontend measures against the rendered page image).
 public record AddAnnotationRequest(
     int Page,
-    string Type, // "highlight" | "freetext" | "ink" | "comment"
+    string Type, // "highlight" | "underline" | "strikethrough" | "freetext" | "ink" | "comment"
     double X,
     double Y,
     double Width,
@@ -48,3 +48,9 @@ public record NormRect(double X, double Y, double Width, double Height);
 // Replace a region of text: white out every rect in Erase, then restamp
 // NewText (wrapped) into Target at a font size derived from the erased text.
 public record EditTextRegionRequest(int Page, List<NormRect> Erase, NormRect Target, string NewText);
+
+// Whether the document has edits to step backward/forward through.
+public record HistoryStateDto(bool CanUndo, bool CanRedo);
+
+// Inserts a blank page immediately after AfterPage (0 inserts at the very start).
+public record InsertPageRequest(int AfterPage);

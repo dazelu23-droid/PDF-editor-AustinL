@@ -1,0 +1,85 @@
+.toolbar {
+  height: 44px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-divider);
+}
+.toolbar-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--color-divider);
+  margin: 0 8px;
+}
+.toolbar-page {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.toolbar-zoom {
+  min-width: 44px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-text);
+}
+.toolbar-spacer {
+  flex: 1;
+}
+
+/* Neutral "Open PDF" button: no border by default, faint border rather than
+   the app-wide outlined/accent .btn look. */
+.toolbar > .btn:not(.btn-icon):not(.btn-primary) {
+  background: transparent;
+  color: var(--color-text);
+  border: 1px solid var(--color-neutral-700);
+}
+.toolbar > .btn:not(.btn-icon):not(.btn-primary):hover {
+  background: var(--color-neutral-900);
+  border-color: var(--color-neutral-700);
+  color: var(--color-text);
+}
+
+/* Flat icon buttons: no border, transparent at rest, light bg on hover only. */
+.btn-icon {
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--color-text);
+  border-radius: var(--radius-sm);
+}
+.btn-icon:hover:not(:disabled) {
+  background: var(--color-accent-900);
+  border-color: transparent;
+  color: var(--color-text);
+}
+.btn-icon:disabled {
+  border-color: transparent;
+}
+
+/* The one accent element on this screen: a filled purple pill. */
+.btn-primary {
+  background: var(--color-accent);
+  color: #fff;
+  border: 1px solid var(--color-accent);
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-weight: 500;
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-accent-300);
+  border-color: var(--color-accent-300);
+  color: #fff;
+}
+.btn-primary:disabled {
+  background: var(--color-neutral-700);
+  border-color: var(--color-neutral-700);
+  color: var(--color-neutral-500);
+  opacity: 1;
+}

@@ -1,0 +1,44 @@
+<div class="dialog-backdrop">
+  <div class="dialog">
+    <div class="dialog-title">@(LineCount > 1 ? $"Edit {LineCount} lines" : "Edit text")</div>
+    <textarea
+      class="input textedit-area"
+      autofocus
+      value="@text"
+      @oninput="@(e => text = e.Value?.ToString() ?? string.Empty)"
+      @onkeydown="HandleKeyDown"></textarea>
+    <div class="dialog-body">Original text is covered and replaced. ⌘/Ctrl+Enter to save.</div>
+    <div class="dialog-actions">
+      <button class="btn" @onclick="OnCancel">Cancel</button>
+      <button class="btn btn-primary" disabled="@saving" @onclick="Save">@(saving ? "Saving…" : "Save")</button>
+    </div>
+  </div>
+</div>
+
+@code {
+    [Parameter] public int LineCount { get; set; }
+    [Parameter] public string InitialText { get; set; } = "";
+    [Parameter] public EventCallback<string> OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private string text = "";
+    private bool saving;
+
+    protected override void OnInitialized() => text = InitialText;
+
+    private async Task Save()
+    {
+        saving = true;
+        try
+        {
+            await OnConfirm.InvokeAsync(text);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private Task HandleKeyDown(KeyboardEventArgs e)
+        => e.Key == "Enter" && (e.MetaKey || e.CtrlKey) ? Save() : Task.CompletedTask;
+}

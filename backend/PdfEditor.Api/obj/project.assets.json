@@ -5406,19 +5406,19 @@
     ]
   },
   "packageFolders": {
-    "C:\\Users\\Oit-Student\\.nuget\\packages\\": {}
+    "C:\\Users\\Oit-student\\.nuget\\packages\\": {}
   },
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Users\\Oit-Student\\Documents\\PDF-editor-Austin\\backend\\PdfEditor.Api\\PdfEditor.Api.csproj",
+      "projectUniqueName": "C:\\Users\\Oit-student\\PDF-editor-AustinL\\backend\\PdfEditor.Api\\PdfEditor.Api.csproj",
       "projectName": "PdfEditor.Api",
-      "projectPath": "C:\\Users\\Oit-Student\\Documents\\PDF-editor-Austin\\backend\\PdfEditor.Api\\PdfEditor.Api.csproj",
-      "packagesPath": "C:\\Users\\Oit-Student\\.nuget\\packages\\",
-      "outputPath": "C:\\Users\\Oit-Student\\Documents\\PDF-editor-Austin\\backend\\PdfEditor.Api\\obj\\",
+      "projectPath": "C:\\Users\\Oit-student\\PDF-editor-AustinL\\backend\\PdfEditor.Api\\PdfEditor.Api.csproj",
+      "packagesPath": "C:\\Users\\Oit-student\\.nuget\\packages\\",
+      "outputPath": "C:\\Users\\Oit-student\\PDF-editor-AustinL\\backend\\PdfEditor.Api\\obj\\",
       "projectStyle": "PackageReference",
       "configFilePaths": [
-        "C:\\Users\\Oit-Student\\AppData\\Roaming\\NuGet\\NuGet.Config"
+        "C:\\Users\\Oit-student\\AppData\\Roaming\\NuGet\\NuGet.Config"
       ],
       "originalTargetFrameworks": [
         "net8.0"
@@ -5483,7 +5483,7 @@
             "privateAssets": "all"
           }
         },
-        "runtimeIdentifierGraphPath": "C:\\Users\\Oit-Student\\dotnet-sdk\\sdk\\8.0.423/PortableRuntimeIdentifierGraph.json"
+        "runtimeIdentifierGraphPath": "C:\\Users\\Oit-student\\.dotnet\\sdk\\8.0.423/PortableRuntimeIdentifierGraph.json"
       }
     }
   }

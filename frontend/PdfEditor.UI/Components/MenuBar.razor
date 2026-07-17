@@ -1,0 +1,110 @@
+@{ var menus = BuildMenus(); }
+
+<div class="menu-bar">
+  @foreach (var m in menus)
+  {
+      <div class="menu-slot">
+        <button
+          class="menu-btn @(open == m.Name ? "open" : "")"
+          @onmousedown="@(() => ToggleOpen(m.Name))"
+          @onmousedown:preventDefault
+          @onmouseenter="@(() => { if (open != null) open = m.Name; })">
+          @m.Label
+        </button>
+
+        @if (open == m.Name)
+        {
+            <div class="menu-dropdown">
+              @foreach (var item in m.Items)
+              {
+                  @if (item.Divider)
+                  {
+                      <div class="menu-divider"></div>
+                  }
+                  else
+                  {
+                      <button class="menu-item @(item.Disabled ? "disabled" : "")" @onclick="@(() => RunItem(item))">
+                        <span class="menu-item-check">@(item.Checked ? "✓" : "")</span>
+                        <span class="menu-item-label">@item.Label</span>
+                        <span class="menu-item-shortcut">@item.Shortcut</span>
+                      </button>
+                  }
+              }
+            </div>
+        }
+      </div>
+  }
+
+  <div class="menu-spacer"></div>
+
+  @if (open != null)
+  {
+      <div class="menu-catcher" @onmousedown="@(() => open = null)"></div>
+  }
+</div>
+
+@code {
+    [Parameter] public Tool ActiveTool { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback OnOpen { get; set; }
+    [Parameter] public EventCallback OnDownload { get; set; }
+    [Parameter] public EventCallback<Tool> OnSelectTool { get; set; }
+    [Parameter] public EventCallback OnFillForm { get; set; }
+    [Parameter] public EventCallback OnZoomIn { get; set; }
+    [Parameter] public EventCallback OnZoomOut { get; set; }
+    [Parameter] public EventCallback OnFit { get; set; }
+    [Parameter] public EventCallback OnRotate { get; set; }
+    [Parameter] public bool CanUndo { get; set; }
+    [Parameter] public bool CanRedo { get; set; }
+    [Parameter] public EventCallback OnUndo { get; set; }
+    [Parameter] public EventCallback OnRedo { get; set; }
+
+    private string? open;
+
+    private sealed record MenuItemDef(
+        string? Label = null,
+        string? Shortcut = null,
+        bool Checked = false,
+        Func<Task>? OnClick = null,
+        bool Disabled = false,
+        bool Divider = false);
+
+    private sealed record MenuDef(string Name, string Label, List<MenuItemDef> Items);
+
+    private List<MenuDef> BuildMenus() =>
+    [
+        new("file", "File",
+        [
+            new(Label: "Open…", Shortcut: "⌘O", OnClick: () => OnOpen.InvokeAsync()),
+            new(Divider: true),
+            new(Label: "Download PDF…", Shortcut: "⌘S", OnClick: () => OnDownload.InvokeAsync(), Disabled: Disabled),
+        ]),
+        new("edit", "Edit",
+        [
+            new(Label: "Revert", Shortcut: "⌘Z", OnClick: () => OnUndo.InvokeAsync(), Disabled: !CanUndo),
+            new(Label: "Go Forward", Shortcut: "⇧⌘Z", OnClick: () => OnRedo.InvokeAsync(), Disabled: !CanRedo),
+            new(Divider: true),
+            new(Label: "Edit Existing Text", Checked: ActiveTool == Tool.Text, OnClick: () => OnSelectTool.InvokeAsync(Tool.Text), Disabled: Disabled),
+            new(Divider: true),
+            new(Label: "Select / Pan", Checked: ActiveTool == Tool.Select, OnClick: () => OnSelectTool.InvokeAsync(Tool.Select), Disabled: Disabled),
+            new(Label: "Find…", Shortcut: "⌘F", Disabled: true),
+        ]),
+        new("view", "View",
+        [
+            new(Label: "Zoom In", Shortcut: "⌘+", OnClick: () => OnZoomIn.InvokeAsync(), Disabled: Disabled),
+            new(Label: "Zoom Out", Shortcut: "⌘−", OnClick: () => OnZoomOut.InvokeAsync(), Disabled: Disabled),
+            new(Label: "Fit Page", OnClick: () => OnFit.InvokeAsync(), Disabled: Disabled),
+            new(Divider: true),
+            new(Label: "Rotate Page", OnClick: () => OnRotate.InvokeAsync(), Disabled: Disabled),
+        ]),
+    ];
+
+    private void ToggleOpen(string name) => open = open == name ? null : name;
+
+    private async Task RunItem(MenuItemDef item)
+    {
+        open = null;
+        if (!item.Disabled && item.OnClick is not null)
+            await item.OnClick();
+    }
+}

@@ -1,0 +1,249 @@
+:root {
+  /* Acrobat-style flat/gray theme. Same token names as before — only the
+     values changed — so every component still just reads var(--color-*)
+     without needing per-component edits here. */
+  --color-bg: #dcdde3;
+  --color-surface: #f5f5f7;
+  --color-text: #24252d;
+  --color-accent: #6e5fc4;
+  --color-accent-2: #5b4cb0;
+  --color-divider: rgba(20, 21, 31, 0.12);
+
+  --color-neutral-100: #ffffff;
+  --color-neutral-200: #f5f5f7;
+  --color-neutral-300: #e6e7ec;
+  --color-neutral-400: #4d4f5c;
+  --color-neutral-500: #6b6d7a;
+  --color-neutral-600: #9698a5;
+  --color-neutral-700: #c7c8d2;
+  --color-neutral-800: #d8d9e0;
+  --color-neutral-900: #ececf0;
+
+  --color-accent-100: #f2effc;
+  --color-accent-300: #5b4cb0;
+  --color-accent-900: #ece8fa;
+
+  --font-heading: "Segoe UI", system-ui, sans-serif;
+  --font-body: "Segoe UI", system-ui, sans-serif;
+
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 8px;
+
+  --shadow-lg: 0 1px 2px rgba(20, 21, 31, 0.08), 0 16px 40px rgba(20, 21, 31, 0.22);
+
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+
+button {
+  font-family: inherit;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  font-family: var(--font-heading);
+  font-size: 13px;
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: 1px solid var(--color-neutral-700);
+  border-radius: var(--radius-md);
+  padding: 6px 12px;
+}
+.btn:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent-300);
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.btn-primary {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+.btn-primary:hover {
+  background: color-mix(in srgb, var(--color-accent) 15%, transparent);
+}
+
+.input {
+  min-height: 32px;
+  padding: 5px 9px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: 1px solid var(--color-neutral-700);
+  border-radius: var(--radius-md);
+}
+.input:focus-visible {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--color-bg);
+}
+
+.text-muted {
+  color: var(--color-neutral-500);
+}
+
+/* Body layout */
+.app-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+/* Viewer */
+.viewer-area {
+  flex: 1;
+  overflow: auto;
+  background: var(--color-bg);
+  background-image: radial-gradient(circle at 50% 0%, var(--color-neutral-900) 0%, var(--color-bg) 60%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 36px 0;
+}
+.textedit-area {
+  width: 100%;
+  min-height: 120px;
+  resize: vertical;
+  font-family: var(--font-body);
+  line-height: 1.4;
+}
+
+.empty-state {
+  margin: auto;
+  text-align: center;
+  color: var(--color-neutral-400);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+}
+.error-text {
+  color: #ff8a80;
+  font-size: 13px;
+}
+
+/* Status bar */
+.status-bar {
+  height: 30px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-neutral-800);
+  font-size: 11.5px;
+  color: var(--color-neutral-500);
+}
+.status-spacer {
+  flex: 1;
+}
+
+/* Dialogs */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(41, 43, 49, 0.6);
+  z-index: 100;
+}
+.dialog {
+  width: min(440px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  box-shadow: var(--shadow-lg);
+}
+.dialog-title {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--color-text);
+}
+.dialog-body {
+  font-size: 13px;
+  color: var(--color-neutral-500);
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-divider);
+}
+.signature-canvas {
+  background: #fff;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+  cursor: crosshair;
+  touch-action: none;
+}
+.form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.field label {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 5px;
+  color: var(--color-neutral-500);
+}
+
+/* Blazor WebAssembly framework error banner */
+#blazor-error-ui {
+  display: none;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  background: #b32121;
+  color: #fff;
+  padding: 10px 16px;
+  font-size: 13px;
+}
+#blazor-error-ui .dismiss {
+  cursor: pointer;
+  float: right;
+}

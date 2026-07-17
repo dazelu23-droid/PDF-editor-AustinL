@@ -117,6 +117,56 @@ api.MapGet("/{id:guid}/download", async (Guid id, DocumentStore store, PdfServic
     return Results.File(bytes, "application/pdf", meta.OriginalFileName);
 });
 
+// Page management.
+api.MapDelete("/{id:guid}/pages/{page:int}", (Guid id, int page, DocumentStore store, PdfService pdf) =>
+{
+    if (!store.Exists(id)) return Results.NotFound();
+    try
+    {
+        pdf.DeletePage(id, page);
+        return Results.NoContent();
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.Conflict(ex.Message);
+    }
+});
+
+api.MapPost("/{id:guid}/pages", (Guid id, InsertPageRequest req, DocumentStore store, PdfService pdf) =>
+{
+    if (!store.Exists(id)) return Results.NotFound();
+    pdf.InsertBlankPage(id, req.AfterPage);
+    return Results.NoContent();
+});
+
+api.MapPost("/{id:guid}/pages/{page:int}/rotate", (Guid id, int page, DocumentStore store, PdfService pdf) =>
+{
+    if (!store.Exists(id)) return Results.NotFound();
+    pdf.RotatePage(id, page);
+    return Results.NoContent();
+});
+
+// Undo / redo.
+api.MapGet("/{id:guid}/history-state", (Guid id, DocumentStore store, PdfService pdf) =>
+{
+    if (!store.Exists(id)) return Results.NotFound();
+    return Results.Ok(pdf.GetHistoryState(id));
+});
+
+api.MapPost("/{id:guid}/undo", (Guid id, DocumentStore store, PdfService pdf) =>
+{
+    if (!store.Exists(id)) return Results.NotFound();
+    var state = pdf.Undo(id);
+    return state == null ? Results.Conflict("Nothing to undo.") : Results.Ok(state);
+});
+
+api.MapPost("/{id:guid}/redo", (Guid id, DocumentStore store, PdfService pdf) =>
+{
+    if (!store.Exists(id)) return Results.NotFound();
+    var state = pdf.Redo(id);
+    return state == null ? Results.Conflict("Nothing to redo.") : Results.Ok(state);
+});
+
 // In-place text editing.
 api.MapGet("/{id:guid}/pages/{page:int}/text", (Guid id, int page, DocumentStore store, PdfService pdf) =>
 {
